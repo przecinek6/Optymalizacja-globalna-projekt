@@ -42,97 +42,30 @@ def generuj_sasiednia_trase_2opt(trasa):
     return nowa_trasa, i, j
 
 
-def oblicz_delta_e_swap(trasa, i, j):
-    n = len(trasa)
-    if i == j:
-        return 0.0
 
-    # Upewnij się, że i < j
-    if i > j:
-        i, j = j, i
-
-    # Miasta sąsiadujące z i i j
-    prev_i = (i - 1) % n
-    next_i = (i + 1) % n
-    prev_j = (j - 1) % n
-    next_j = (j + 1) % n
-
-    # Koszt przed zamianą
-    koszt_przed = 0.0
-    koszt_po = 0.0
-
-    if abs(i - j) == 1 or (i == 0 and j == n - 1):  # Sąsiadujące miasta
-        # Trzy krawędzie się zmieniają
-        koszt_przed += trasa[prev_i].odleglosc(trasa[i].x, trasa[i].y)
-        koszt_przed += trasa[i].odleglosc(trasa[j].x, trasa[j].y)
-        koszt_przed += trasa[j].odleglosc(trasa[next_j].x, trasa[next_j].y)
-
-        koszt_po += trasa[prev_i].odleglosc(trasa[j].x, trasa[j].y)
-        koszt_po += trasa[j].odleglosc(trasa[i].x, trasa[i].y)
-        koszt_po += trasa[i].odleglosc(trasa[next_j].x, trasa[next_j].y)
-    else:  # Niesąsiadujące miasta
-        # Cztery krawędzie się zmieniają
-        koszt_przed += trasa[prev_i].odleglosc(trasa[i].x, trasa[i].y)
-        koszt_przed += trasa[i].odleglosc(trasa[next_i].x, trasa[next_i].y)
-        koszt_przed += trasa[prev_j].odleglosc(trasa[j].x, trasa[j].y)
-        koszt_przed += trasa[j].odleglosc(trasa[next_j].x, trasa[next_j].y)
-
-        koszt_po += trasa[prev_i].odleglosc(trasa[j].x, trasa[j].y)
-        koszt_po += trasa[j].odleglosc(trasa[next_i].x, trasa[next_i].y)
-        koszt_po += trasa[prev_j].odleglosc(trasa[i].x, trasa[i].y)
-        koszt_po += trasa[i].odleglosc(trasa[next_j].x, trasa[next_j].y)
-
-    return koszt_po - koszt_przed
-
-
-def oblicz_delta_e_2opt(trasa, i, j):
-    """
-    Oblicza różnicę kosztu lokalnie dla operacji 2-OPT.
-    Znacznie szybsze niż obliczanie kosztu całej trasy.
-    """
-    n = len(trasa)
-    if i >= j:
-        return 0.0
-
-    # Dla 2-opt usuwamy dwie krawędzie i dodajemy dwie nowe
-    # Usuwamy: (i, i+1) i (j, j+1)
-    # Dodajemy: (i, j) i (i+1, j+1)
-
-    next_i = (i + 1) % n
-    next_j = (j + 1) % n
-
-    koszt_przed = (trasa[i].odleglosc(trasa[next_i].x, trasa[next_i].y) +
-                   trasa[j].odleglosc(trasa[next_j].x, trasa[next_j].y))
-
-    koszt_po = (trasa[i].odleglosc(trasa[j].x, trasa[j].y) +
-                trasa[next_i].odleglosc(trasa[next_j].x, trasa[next_j].y))
-
-    return koszt_po - koszt_przed
-
-
-def oblicz_temperature_poczatkowa(miasta, liczba_prob=1000, prawdopodobienstwo=0.8):
+def oblicz_temperature_poczatkowa(trasa_podstawowa, liczba_prob=1000, prawdopodobienstwo=0.8):
     delta_e_lista = []
 
-    # Stwórz JEDNĄ początkową trasę (A)
-    trasa_podstawowa = miasta[:]
-    random.shuffle(trasa_podstawowa)
+    # Oblicz koszt trasy podstawowej
+    koszt_podstawowy = oblicz_koszt_trasy(trasa_podstawowa)
 
     # Generuj sąsiadów TEJ SAMEJ trasy i zbieraj różnice kosztów
     # A → (A'), A → (A''), A → (A''') itd.
     # NIE: A → B → C → D → E ...
     for _ in range(liczba_prob):
         # Losowo wybierz operator: SWAP lub 2-OPT
-        if random.random() < 0.1:
+        if random.random() < 0.3:
             # Użyj operatora SWAP
-            i, j = random.sample(range(len(trasa_podstawowa)), 2)
-            delta_e = oblicz_delta_e_swap(trasa_podstawowa, i, j)
+            trasa_sasiada, _, _ = generuj_sasiednia_trase_swap(trasa_podstawowa)
         else:
             # Użyj operatora 2-OPT
-            i, j = sorted(random.sample(range(len(trasa_podstawowa)), 2))
-            if i < j:  # Upewnij się, że to sensowny zakres
-                delta_e = oblicz_delta_e_2opt(trasa_podstawowa, i, j)
-            else:
-                continue
+            trasa_sasiada, _, _ = generuj_sasiednia_trase_2opt(trasa_podstawowa)
+
+        # Oblicz pełny koszt trasy sąsiada
+        koszt_sasiada = oblicz_koszt_trasy(trasa_sasiada)
+
+        # Delta E jako różnica pełnych kosztów
+        delta_e = koszt_sasiada - koszt_podstawowy
 
         # Dodaj do listy tylko jeśli delta E > 0 (pogorszenie rozwiązania)
         if delta_e > 0:
@@ -207,10 +140,6 @@ def symulowane_wyzarzanie(trasa_startowa, temperatura_poczatkowa, alfa=0.995, te
     # Historia dla wizualizacji
     historia = []
 
-    # Licznik iteracji bez poprawy (dla warunku zakończenia)
-    iteracje_bez_poprawy = 0
-    max_iteracji_bez_poprawy = 1000
-
     # Licznik całkowitych iteracji
     calkowite_iteracje = 0
 
@@ -222,7 +151,7 @@ def symulowane_wyzarzanie(trasa_startowa, temperatura_poczatkowa, alfa=0.995, te
     print(f"   Koszt początkowy: {aktualny_koszt:.2f}\n")
 
     # GŁÓWNA PĘTLA ALGORYTMU
-    while temperatura > temperatura_minimalna and iteracje_bez_poprawy < max_iteracji_bez_poprawy:
+    while temperatura > temperatura_minimalna:
 
         # Iteracje na jedną temperaturę
         for _ in range(iteracje_na_temperature):
@@ -250,11 +179,6 @@ def symulowane_wyzarzanie(trasa_startowa, temperatura_poczatkowa, alfa=0.995, te
                 if aktualny_koszt < najlepszy_koszt:
                     najlepsza_trasa = aktualna_trasa[:]
                     najlepszy_koszt = aktualny_koszt
-                    iteracje_bez_poprawy = 0  # Reset licznika
-                else:
-                    iteracje_bez_poprawy += 1
-            else:
-                iteracje_bez_poprawy += 1
 
         # Zapisz historię
         historia.append((temperatura, aktualny_koszt, najlepszy_koszt))
@@ -303,7 +227,7 @@ if __name__ == "__main__":
 
 
     print("\n3. Obliczanie temperatury początkowej metodą delta E...")
-    temperatura_poczatkowa = oblicz_temperature_poczatkowa(miasta, liczba_prob=1000, prawdopodobienstwo=0.8)
+    temperatura_poczatkowa = oblicz_temperature_poczatkowa(trasa_startowa, liczba_prob=1000, prawdopodobienstwo=0.8)
 
     # Uruchom algorytm symulowanego wyżarzania
     najlepsza_trasa, najlepszy_koszt, historia = symulowane_wyzarzanie(
