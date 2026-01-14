@@ -1,5 +1,7 @@
 import random
 import math
+import matplotlib.pyplot as plt
+import time
 
 class Miasto:
 
@@ -13,6 +15,29 @@ class Miasto:
 
     def __repr__(self):
         return f"{self.nazwa}({self.x}, {self.y})"
+
+
+def generuj_miasta(liczba_miast, x_min=-50, x_max=50, y_min=-50, y_max=50):
+    """
+    Generuje losowe miasta w zadanym zakresie współrzędnych.
+
+    Parametry:
+    - liczba_miast: liczba miast do wygenerowania
+    - x_min: minimalna wartość współrzędnej X (domyślnie -50)
+    - x_max: maksymalna wartość współrzędnej X (domyślnie 50)
+    - y_min: minimalna wartość współrzędnej Y (domyślnie -50)
+    - y_max: maksymalna wartość współrzędnej Y (domyślnie 50)
+
+    Zwraca:
+    - lista obiektów Miasto z losowymi współrzędnymi
+    """
+    miasta = []
+    for i in range(liczba_miast):
+        nazwa = f"Miasto_{i+1}"
+        x = random.uniform(x_min, x_max)
+        y = random.uniform(y_min, y_max)
+        miasta.append(Miasto(nazwa, x, y))
+    return miasta
 
 
 def oblicz_koszt_trasy(trasa):
@@ -91,6 +116,65 @@ def oblicz_temperature_poczatkowa(trasa_podstawowa, liczba_prob=1000, prawdopodo
     return temperatura
 
 
+def rysuj_trase(trasa, koszt, tytul, subplot_pozycja=None):
+    """
+    Rysuje trasę na wykresie.
+
+    Parametry:
+    - trasa: lista miast w kolejności odwiedzania
+    - koszt: koszt trasy
+    - tytul: tytuł wykresu
+    - subplot_pozycja: jeśli podane, użyj subplot (np. (1, 2, 1))
+    """
+    if subplot_pozycja:
+        plt.subplot(*subplot_pozycja)
+
+    # Wyciągnij współrzędne
+    x_coords = [miasto.x for miasto in trasa]
+    y_coords = [miasto.y for miasto in trasa]
+
+    # Dodaj powrót do pierwszego miasta
+    x_coords.append(trasa[0].x)
+    y_coords.append(trasa[0].y)
+
+    # Rysuj miasta jako punkty
+    plt.scatter([m.x for m in trasa], [m.y for m in trasa],
+                c='red', s=100, zorder=3, label='Miasta')
+
+    # Rysuj trasę jako linie
+    plt.plot(x_coords, y_coords, 'b-', linewidth=1.5, alpha=0.7, zorder=1)
+
+    # Oznacz start (pierwsze miasto)
+    plt.scatter([trasa[0].x], [trasa[0].y],
+                c='green', s=200, marker='*', zorder=4, label='Start')
+
+    # Dodaj strzałki wskazujące kierunek trasy
+    for i in range(len(trasa)):
+        x_start = trasa[i].x
+        y_start = trasa[i].y
+        x_end = trasa[(i + 1) % len(trasa)].x
+        y_end = trasa[(i + 1) % len(trasa)].y
+
+        # Oblicz wektor kierunku
+        dx = x_end - x_start
+        dy = y_end - y_start
+
+        # Umieść strzałkę w środku odcinka
+        x_mid = x_start + 0.5 * dx
+        y_mid = y_start + 0.5 * dy
+
+        # Rysuj strzałkę
+        plt.arrow(x_mid, y_mid, 0.15 * dx, 0.15 * dy,
+                 head_width=0.5, head_length=0.5, fc='blue', ec='blue',
+                 alpha=0.6, zorder=2, length_includes_head=True)
+
+    plt.title(f'{tytul}\nKoszt: {koszt:.2f}', fontsize=12, fontweight='bold')
+    plt.xlabel('Współrzędna X')
+    plt.ylabel('Współrzędna Y')
+    plt.grid(True, alpha=0.3)
+    plt.legend()
+
+
 def kryterium_metropolisa(delta_e, temperatura):
     """
     Kryterium akceptacji Metropolisa.
@@ -150,6 +234,9 @@ def symulowane_wyzarzanie(trasa_startowa, temperatura_poczatkowa, alfa=0.995, te
     print(f"   Iteracje na temperaturę (L): {iteracje_na_temperature}")
     print(f"   Koszt początkowy: {aktualny_koszt:.2f}\n")
 
+    # Rozpocznij pomiar czasu
+    czas_start = time.time()
+
     # GŁÓWNA PĘTLA ALGORYTMU
     while temperatura > temperatura_minimalna:
 
@@ -186,26 +273,45 @@ def symulowane_wyzarzanie(trasa_startowa, temperatura_poczatkowa, alfa=0.995, te
         # HARMONOGRAM CHŁODZENIA: T = alfa * T
         temperatura = alfa * temperatura
 
+    # Zakończ pomiar czasu
+    czas_koniec = time.time()
+    czas_wykonania = czas_koniec - czas_start
+
     print(f"\n   Algorytm zakończony po {calkowite_iteracje} iteracjach.")
     print(f"   Temperatura końcowa: {temperatura:.4f}")
     print(f"   Najlepszy koszt: {najlepszy_koszt:.2f}")
+    print(f"   Czas wykonania: {czas_wykonania:.4f} sekund ({czas_wykonania*1000:.2f} ms)")
 
     return najlepsza_trasa, najlepszy_koszt, historia
 
 
 if __name__ == "__main__":
-    miasta = [
-        Miasto("Warszawa", 52.2, 21.0),
-        Miasto("Kraków", 50.1, 19.9),
-        Miasto("Wrocław", 51.1, 17.0),
-        Miasto("Poznań", 52.4, 16.9),
-        Miasto("Gdańsk", 54.4, 18.6),
-        Miasto("Szczecin", 53.4, 14.5),
-        Miasto("Lublin", 51.2, 22.6),
-        Miasto("Katowice", 50.3, 19.0),
-        Miasto("Białystok", 53.1, 23.2),
-        Miasto("Olsztyn", 53.8, 20.5)
+    random.seed(10)
+    # Wybór sposobu generowania miast
+    # Opcja 1: Ręcznie zdefiniowane polskie miasta
+    miasta_reczne = [
+        Miasto("Warszawa", 52.2297, 21.0122),
+        Miasto("Kraków", 50.0647, 19.9450),
+        Miasto("Wrocław", 51.1079, 17.0385),
+        Miasto("Poznań", 52.4064, 16.9252),
+        Miasto("Gdańsk", 54.3520, 18.6466),
+        Miasto("Szczecin", 53.4285, 14.5528),
+        Miasto("Lublin", 51.2465, 22.5684),
+        Miasto("Katowice", 50.2649, 19.0238),
+        Miasto("Białystok", 53.1325, 23.1688),
+        Miasto("Olsztyn", 53.7784, 20.4801),
+        Miasto("Rzeszów", 50.0413, 21.9990),
+        Miasto("Kielce", 50.8661, 20.6286),
+        Miasto("Opole", 50.6751, 17.9213),
+        Miasto("Gorzów Wielkopolski", 52.7368, 15.2288),
+        Miasto("Zielona Góra", 51.9356, 15.5062)
     ]
+
+    # Opcja 2: Losowo wygenerowane miasta
+    # miasta = generuj_miasta(liczba_miast=10)
+
+    # Wybierz opcję (zmień tutaj):
+    miasta = miasta_reczne  # Użyj miasta_reczne lub generuj_miasta(...)
 
     print("=" * 60)
     print("PROBLEM KOMIWOJAŻERA - SYMULOWANE WYŻARZANIE")
@@ -253,3 +359,44 @@ if __name__ == "__main__":
     print(f"   {len(najlepsza_trasa)+1}. {najlepsza_trasa[0].nazwa} (powrót)")
 
     print("\n" + "=" * 60)
+
+    # WIZUALIZACJA WYNIKÓW
+    print("\n5. Tworzenie wizualizacji...")
+
+    # Utwórz figurę z trzema wykresami
+    plt.figure(figsize=(18, 6))
+
+    # Wykres 1: Trasa początkowa
+    rysuj_trase(trasa_startowa, koszt_poczatkowy,
+                'Trasa początkowa (przed algorytmem)', (1, 3, 1))
+
+    # Wykres 2: Najlepsza trasa
+    rysuj_trase(najlepsza_trasa, najlepszy_koszt,
+                'Najlepsza trasa (po algorytmie)', (1, 3, 2))
+
+    # Wykres 3: Zbieżność algorytmu
+    plt.subplot(1, 3, 3)
+
+    # Wyciągnij dane z historii
+    temperatury = [h[0] for h in historia]
+    koszty_aktualne = [h[1] for h in historia]
+    koszty_najlepsze = [h[2] for h in historia]
+    iteracje = list(range(len(historia)))
+
+    # Rysuj zbieżność
+    plt.plot(iteracje, koszty_aktualne, 'b-', alpha=0.5, linewidth=1, label='Aktualny koszt')
+    plt.plot(iteracje, koszty_najlepsze, 'r-', linewidth=2, label='Najlepszy koszt')
+
+    plt.title('Zbieżność algorytmu', fontsize=12, fontweight='bold')
+    plt.xlabel('Iteracja (zmiana temperatury)')
+    plt.ylabel('Koszt trasy')
+    plt.grid(True, alpha=0.3)
+    plt.legend()
+
+    plt.tight_layout()
+    plt.savefig('wyniki_tsp_sa.png', dpi=300, bbox_inches='tight')
+    print("   Zapisano wizualizację do pliku: wyniki_tsp_sa.png")
+    plt.show()
+
+    print("\n" + "=" * 60)
+
